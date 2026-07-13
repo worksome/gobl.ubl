@@ -126,4 +126,37 @@ func TestNewLines(t *testing.T) {
 		assert.Equal(t, "1800.00", doc.InvoiceLines[0].TaxTotal[0].TaxSubtotal[0].TaxableAmount.Value)
 	})
 
+	t.Run("nemhandel line tax total emitted when rounded amount is zero", func(t *testing.T) {
+		env, err := loadTestEnvelope("oioubl30-invoice-minimal.json")
+		require.NoError(t, err)
+
+		inv, ok := env.Extract().(*bill.Invoice)
+		require.True(t, ok)
+		require.NotEmpty(t, inv.Lines)
+		line := inv.Lines[0]
+
+		tiny := num.MakeAmount(1, 2) // 0.01, rounds to 0.00 tax at 25%
+		line.Total = &tiny
+		line.Sum = &tiny
+
+		p, err := num.PercentageFromString("25%")
+		require.NoError(t, err)
+		line.Taxes = tax.Set{
+			&tax.Combo{
+				Category: "VAT",
+				Percent:  &p,
+				Ext: tax.Extensions{
+					untdid.ExtKeyTaxCategory: cbc.Code("S"),
+				},
+			},
+		}
+
+		doc, err := ubl.ConvertInvoice(env, ubl.WithContext(ubl.ContextOIOUBL))
+		require.NoError(t, err)
+		require.NotEmpty(t, doc.InvoiceLines)
+		require.NotEmpty(t, doc.InvoiceLines[0].TaxTotal)
+		assert.Equal(t, "0.00", doc.InvoiceLines[0].TaxTotal[0].TaxAmount.Value)
+		assert.Equal(t, "25", *doc.InvoiceLines[0].TaxTotal[0].TaxSubtotal[0].TaxCategory.Percent)
+	})
+
 }

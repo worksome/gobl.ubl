@@ -102,6 +102,54 @@ func TestNewParty(t *testing.T) {
 		assert.Equal(t, "1", *customer.Contact.ID)
 	})
 
+	t.Run("endpoint scheme with stripped colon is restored", func(t *testing.T) {
+		env, err := loadTestEnvelope("oioubl30-invoice-minimal.json")
+		require.NoError(t, err)
+
+		inv, ok := env.Extract().(*bill.Invoice)
+		require.True(t, ok)
+
+		// gobl v0.305.0's org.Inbox.Normalize strips non-alphanumeric
+		// characters from Inbox.Scheme, so "DK:CVR" arrives as "DKCVR".
+		inv.Supplier.Inboxes = []*org.Inbox{
+			{
+				Scheme: cbc.Code("DKCVR"),
+				Code:   cbc.Code("37990485"),
+			},
+		}
+
+		for _, ctx := range []ubl.Context{ubl.ContextOIOUBL21, ubl.ContextOIOUBL} {
+			doc, err := ubl.ConvertInvoice(env, ubl.WithContext(ctx))
+			require.NoError(t, err)
+
+			require.NotNil(t, doc.AccountingSupplierParty.Party.EndpointID)
+			assert.Equal(t, "DK:CVR", doc.AccountingSupplierParty.Party.EndpointID.SchemeID)
+			// DK:CVR requires the "DK" country prefix on the value.
+			assert.Equal(t, "DK37990485", doc.AccountingSupplierParty.Party.EndpointID.Value)
+		}
+	})
+
+	t.Run("endpoint value already prefixed is not doubled", func(t *testing.T) {
+		env, err := loadTestEnvelope("oioubl30-invoice-minimal.json")
+		require.NoError(t, err)
+
+		inv, ok := env.Extract().(*bill.Invoice)
+		require.True(t, ok)
+
+		inv.Supplier.Inboxes = []*org.Inbox{
+			{
+				Scheme: cbc.Code("DK:CVR"),
+				Code:   cbc.Code("DK37990485"),
+			},
+		}
+
+		doc, err := ubl.ConvertInvoice(env, ubl.WithContext(ubl.ContextOIOUBL21))
+		require.NoError(t, err)
+
+		require.NotNil(t, doc.AccountingSupplierParty.Party.EndpointID)
+		assert.Equal(t, "DK37990485", doc.AccountingSupplierParty.Party.EndpointID.Value)
+	})
+
 	t.Run("identity scopes map to legal and tax identifiers", func(t *testing.T) {
 		env, err := loadTestEnvelope("invoice-minimal.json")
 		require.NoError(t, err)

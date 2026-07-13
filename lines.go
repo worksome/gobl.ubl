@@ -220,6 +220,7 @@ func makeLineTaxTotals(line *bill.Line, ccy string) []TaxTotal {
 		TaxAmount: Amount{Value: "0", CurrencyID: &ccy},
 	}
 	totalAmount := num.MakeAmount(0, taxable.Exp())
+	hasPercent := false
 
 	for _, tax := range line.Taxes {
 		subtotal := TaxSubtotal{
@@ -233,6 +234,7 @@ func makeLineTaxTotals(line *bill.Line, ccy string) []TaxTotal {
 		}
 
 		if tax.Percent != nil {
+			hasPercent = true
 			p := tax.Percent.StringWithoutSymbol()
 			taxCat.Percent = &p
 			amount := tax.Percent.Of(taxable).Rescale(taxable.Exp())
@@ -249,7 +251,7 @@ func makeLineTaxTotals(line *bill.Line, ccy string) []TaxTotal {
 		taxTotal.TaxSubtotal = append(taxTotal.TaxSubtotal, subtotal)
 	}
 
-	if totalAmount.IsZero() {
+	if !hasPercent {
 		return nil
 	}
 	taxTotal.TaxAmount = Amount{Value: totalAmount.String(), CurrencyID: &ccy}

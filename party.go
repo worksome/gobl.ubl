@@ -207,9 +207,14 @@ func newParty(party *org.Party) *Party { //nolint:gocyclo
 				Value:    ib.Email,
 			}
 		} else if ib.Scheme != "" {
+			scheme := normalizeEndpointScheme(ib.Scheme.String())
+			value := ib.Code.String()
+			if strings.HasPrefix(scheme, "DK:") && !strings.HasPrefix(value, "DK") {
+				value = "DK" + value
+			}
 			p.EndpointID = &EndpointID{
-				SchemeID: normalizeEndpointScheme(ib.Scheme.String()),
-				Value:    ib.Code.String(),
+				SchemeID: scheme,
+				Value:    value,
 			}
 		}
 	}
@@ -425,13 +430,29 @@ func newPayeeParty(party *org.Party) *Party {
 	return p
 }
 
+// dkEndpointSchemeFixups maps Danish OIOUBL endpoint scheme codes to their
+// canonical colon-separated form. gobl v0.305.0's org.Inbox.Normalize strips
+// all non-alphanumeric characters from Inbox.Scheme (fixed in later gobl
+// releases), so "DK:CVR" arrives here as "DKCVR". Restore it so the emitted
+// schemeID matches the OIOUBL codelist.
+var dkEndpointSchemeFixups = map[string]string{
+	"DKP":    "DK:P",
+	"DKCVR":  "DK:CVR",
+	"DKCPR":  "DK:CPR",
+	"DKSE":   "DK:SE",
+	"DKVANS": "DK:VANS",
+}
+
 func normalizeEndpointScheme(s string) string {
-	switch strings.ToUpper(s) {
+	upper := strings.ToUpper(s)
+	switch upper {
 	case "GLN":
 		return "0088"
-	default:
-		return s
 	}
+	if fixed, ok := dkEndpointSchemeFixups[upper]; ok {
+		return fixed
+	}
+	return s
 }
 
 func newAddress(addresses []*org.Address) *PostalAddress {
